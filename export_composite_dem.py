@@ -25,7 +25,7 @@ from scipy.ndimage import map_coordinates
 
 # Import layout helpers from draw_islands.py (same directory)
 from draw_islands import (
-    split_rendezvous, normalize_geom, compute_layout,
+    split_rendezvous, merge_islands, normalize_geom, compute_layout,
     optimize_row1_nudge, compact_placed, center_rows,
     justify_rows, expand_to_margins,
     autoscale, place_geom, bbox_wh,
@@ -204,6 +204,8 @@ def main():
                     default="Salish_Sea_Islands_Only/Salish_Sea_Islands_Only.shp")
     ap.add_argument("--top",         type=int,   default=100)
     ap.add_argument("--exclude",     default="")
+    ap.add_argument("--merge-islands", default="", dest="merge_islands",
+                    help="Semicolon-separated merge specs 'Island A+Island B:New Name'")
     ap.add_argument("--break-after", default="", dest="break_after")
     ap.add_argument("--row-buffers", default="", dest="row_buffers")
     ap.add_argument("--buffer",      type=float, default=2.0)
@@ -243,6 +245,20 @@ def main():
         gdf = gdf[~gdf["Name"].str.lower().isin(exclude_names)]
 
     gdf = split_rendezvous(gdf)
+
+    if args.merge_islands.strip():
+        merge_specs = []
+        for spec in args.merge_islands.split(";"):
+            spec = spec.strip()
+            if not spec or ":" not in spec or "+" not in spec:
+                continue
+            pair, new_name = spec.rsplit(":", 1)
+            name_a, name_b = pair.split("+", 1)
+            merge_specs.append((name_a.strip(), name_b.strip(), new_name.strip()))
+        if merge_specs:
+            print("Merging islands …")
+            gdf = merge_islands(gdf, merge_specs)
+
     top = gdf.nlargest(args.top, "Area_SqKm").reset_index(drop=True)
     print(f"  {len(top)} islands selected")
 

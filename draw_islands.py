@@ -972,6 +972,40 @@ def _nice_km(scale_denom):
 
 # ── data helpers ──────────────────────────────────────────────────────────────
 
+def merge_islands(gdf, specs):
+    """
+    Merge pairs of islands into a single combined polygon.
+
+    specs: list of (name_a, name_b, new_name) tuples.
+    The merged row inherits metadata from island A; area is summed; geometry
+    is the unary_union of both polygons.
+    """
+    from shapely.ops import unary_union
+    import pandas as pd
+    result = gdf.copy()
+    for name_a, name_b, new_name in specs:
+        mask_a = result["Name"] == name_a
+        mask_b = result["Name"] == name_b
+        if not mask_a.any() or not mask_b.any():
+            missing = [n for n, m in [(name_a, mask_a), (name_b, mask_b)] if not m.any()]
+            print(f"  Warning: merge skipped — not found: {', '.join(missing)}")
+            continue
+        row_a = result[mask_a].iloc[0].copy()
+        row_b = result[mask_b].iloc[0]
+        row_a["Name"] = new_name
+        row_a["geometry"] = unary_union([row_a.geometry, row_b.geometry])
+        row_a["Area_SqKm"] = row_a["Area_SqKm"] + row_b["Area_SqKm"]
+        result = result[~(mask_a | mask_b)].copy()
+        result = gpd.GeoDataFrame(
+            pd.concat([result, gpd.GeoDataFrame([row_a], crs=result.crs)],
+                      ignore_index=True),
+            crs=result.crs,
+        )
+        print(f"  Merged {name_a!r} + {name_b!r} → {new_name!r} "
+              f"({row_a['Area_SqKm']:.2f} km²)")
+    return result
+
+
 def split_rendezvous(gdf):
     """
     Replace the 'Rendezvous Islands' MultiPolygon with individual named rows.
@@ -1040,6 +1074,11 @@ def main():
     ap.add_argument("--exclude", default="", dest="exclude",
                     help="Comma-separated island names to remove before selecting "
                          "top-N, e.g. 'Harbor Island'")
+    ap.add_argument("--merge-islands", default="", dest="merge_islands",
+                    metavar="SPECS",
+                    help="Semicolon-separated merge specs of the form "
+                         "'Island A+Island B:New Name', applied before nlargest(). "
+                         "E.g. 'Vashon Island+Maury Island:Vashon / Maury'")
     ap.add_argument("--simplify", type=float, default=0,
                     help="Geometry simplification in meters (0=off)")
     ap.add_argument("--wa-counties", default="WA_County_Boundaries/WA_County_Boundaries.shp",
@@ -1242,6 +1281,20 @@ def main():
 
     # ── split grouped MultiPolygons into named individuals ────────────────────
     gdf = split_rendezvous(gdf)
+
+    # ── merge island pairs ────────────────────────────────────────────────────
+    if args.merge_islands.strip():
+        merge_specs = []
+        for spec in args.merge_islands.split(";"):
+            spec = spec.strip()
+            if not spec or ":" not in spec or "+" not in spec:
+                continue
+            pair, new_name = spec.rsplit(":", 1)
+            name_a, name_b = pair.split("+", 1)
+            merge_specs.append((name_a.strip(), name_b.strip(), new_name.strip()))
+        if merge_specs:
+            print("Merging islands …")
+            gdf = merge_islands(gdf, merge_specs)
 
     top = gdf.nlargest(args.top, "Area_SqKm").reset_index(drop=True)
     print(f"  {len(gdf)} islands in dataset, using top {len(top)}")
