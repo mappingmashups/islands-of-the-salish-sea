@@ -206,6 +206,9 @@ def main():
     ap.add_argument("--exclude",     default="")
     ap.add_argument("--merge-islands", default="", dest="merge_islands",
                     help="Semicolon-separated merge specs 'Island A+Island B:New Name'")
+    ap.add_argument("--island-offsets", default="", dest="island_offsets",
+                    help="Per-island polygon nudges: 'Island Name:dx,dy;...' (mm). "
+                         "Must match the same flag passed to draw_islands.py.")
     ap.add_argument("--break-after", default="", dest="break_after")
     ap.add_argument("--row-buffers", default="", dest="row_buffers")
     ap.add_argument("--buffer",      type=float, default=2.0)
@@ -373,6 +376,27 @@ def main():
             final_geoms = [translate(g, 0, -shift) for g in final_geoms]
             for entry in placed:
                 entry["top"] -= shift
+
+    # ── apply per-island position offsets (must match draw_islands.py) ───────
+    if args.island_offsets.strip():
+        from shapely.affinity import translate as _translate
+        _ioff_map = {}
+        for spec in args.island_offsets.split(";"):
+            spec = spec.strip()
+            if not spec or ":" not in spec:
+                continue
+            name_part, offset_part = spec.rsplit(":", 1)
+            try:
+                dx, dy = (float(v.strip()) for v in offset_part.split(","))
+                _ioff_map[name_part.strip()] = (dx, dy)
+            except ValueError:
+                pass
+        for idx, entry in enumerate(placed):
+            name = entry["island"]["name"]
+            if name in _ioff_map:
+                dx, dy = _ioff_map[name]
+                final_geoms[idx] = _translate(final_geoms[idx], dx, dy)
+                print(f"  Island offset applied: {name} dx={dx} dy={dy}")
 
     # ── build composite DEM ───────────────────────────────────────────────────
     # mm_per_m must reflect the final effective scale (after expand_to_margins),

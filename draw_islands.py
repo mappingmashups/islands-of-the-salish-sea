@@ -715,6 +715,8 @@ def draw_map(placed, final_geoms, page_w, page_h, args, render_mode="all"):
         row = entry.get("row", 0)
         row_lfs[row] = min(row_lfs.get(row, lfs), lfs)
 
+    _island_offsets = getattr(args, "_island_offsets", {})
+
     for idx, entry in enumerate(placed):
         isl = entry["island"]
         # Use pre-compacted geometry if available, else recompute
@@ -722,6 +724,11 @@ def draw_map(placed, final_geoms, page_w, page_h, args, render_mode="all"):
             geom = final_geoms[idx]
         else:
             geom = place_geom(isl["geom"], entry["left"], entry["top"], north_up=north_up)
+
+        # Per-island position nudge (moves polygon + label together)
+        _ioff = _island_offsets.get(isl["name"], (0.0, 0.0))
+        if _ioff[0] or _ioff[1]:
+            geom = translate(geom, _ioff[0], _ioff[1])
 
         path = shapely_to_mpl_path(geom)
         if path is None:
@@ -1226,8 +1233,12 @@ def main():
                          "island centroid, sized to 50%% of the shorter bbox dim.")
     ap.add_argument("--label-offsets", default="", dest="label_offsets",
                     metavar="OFFSETS",
-                    help="Per-island label nudges: 'Island Name:dx,dy;Other Island:dx2,dy2' "
-                         "(mm; positive x=right, positive y=down).")
+                    help="Per-island label-only nudges: 'Island Name:dx,dy;...' "
+                         "(mm; positive x=right, positive y=down). Moves text only.")
+    ap.add_argument("--island-offsets", default="", dest="island_offsets",
+                    metavar="OFFSETS",
+                    help="Per-island polygon+label nudges: 'Island Name:dx,dy;...' "
+                         "(mm; positive x=right, positive y=down). Moves the whole island.")
     ap.add_argument("--label-no-split", default="", dest="label_no_split",
                     metavar="NAMES",
                     help="Comma-separated island names that should NOT have their leading "
@@ -1259,6 +1270,21 @@ def main():
             except ValueError:
                 print(f"  Warning: could not parse label offset {entry!r}, skipping")
     args._label_offsets = _label_offsets
+
+    # Parse --island-offsets into a dict keyed by island name
+    _island_offsets = {}
+    if args.island_offsets:
+        for entry in args.island_offsets.split(";"):
+            entry = entry.strip()
+            if not entry or ":" not in entry:
+                continue
+            name_part, offset_part = entry.rsplit(":", 1)
+            try:
+                dx, dy = (float(v.strip()) for v in offset_part.split(","))
+                _island_offsets[name_part.strip()] = (dx, dy)
+            except ValueError:
+                print(f"  Warning: could not parse island offset {entry!r}, skipping")
+    args._island_offsets = _island_offsets
 
     # Parse --label-no-split into a set of island names
     args._label_no_split = {
