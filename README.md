@@ -183,3 +183,17 @@ from osgeo import gdal
 | 6 | Decatur → Newcastle |
 | 7 | Mink → Coal |
 | 8 | Protection → Johns |
+
+---
+
+## Index Map (experimental / in-progress)
+
+`index_map.py` generates a small geographic reference map showing all 100 islands at their true positions, with numbered circles and leader lines.
+
+**Status:** in-progress / experimental — not currently planned for poster inclusion. The minimalist design of the poster would be disrupted by the density of numbered markers; this script is kept here as a starting point for future exploration.
+
+```bash
+python3 index_map.py [--output index_map.png] [--dpi 250]
+```
+
+![Index map](index_map.png)
