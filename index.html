@@ -50,12 +50,18 @@
             display: flex;
             justify-content: center;
         }
-        .poster-wrap object,
-        .poster-wrap img {
-            display: block;
+        /* Clip the matplotlib design margins so the dark band meets actual content */
+        .poster-clip {
+            overflow: hidden;
             max-width: min(600px, 100%);
             max-height: 90vh;
             box-shadow: 0 8px 48px rgba(0,0,0,0.5);
+        }
+        .poster-clip object,
+        .poster-clip img {
+            display: block;
+            width: 110%;
+            margin-left: -5%;
         }
 
         main {
@@ -117,10 +123,12 @@
 </header>
 
 <div class="poster-wrap">
-    <object data="poster.svg" type="image/svg+xml" width="600">
-        <img src="islands_composite_preview.jpg"
-             alt="Preview of the Islands of the Salish Sea poster">
-    </object>
+    <div class="poster-clip">
+        <object data="poster.svg" type="image/svg+xml">
+            <img src="islands_composite_preview.jpg"
+                 alt="Preview of the Islands of the Salish Sea poster">
+        </object>
+    </div>
 </div>
 <p style="text-align:center; margin: -1rem 0 2rem; font-size:0.85rem;">
     <a href="poster.svg">View full-size (SVG)</a>
